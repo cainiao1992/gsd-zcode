@@ -136,14 +136,29 @@ test('a model no provider offers is refused', () => {
   assert.match(result.problems[0], /GLM-X/);
 });
 
-test('an account spelling is checked against every account provider', () => {
-  // At dispatch ZCode swaps an `account:` spelling for whichever plan is
-  // connected, so an overlay rule on any of them can apply.
+test('a coding-plan spelling is checked against every coding-plan provider', () => {
+  // At dispatch ZCode swaps such a spelling for whichever coding plan is
+  // current, so an overlay rule on any of them can apply.
   const personal = overlay([{ providerId: 'account:zai-individual-coding-plan', modelId: 'GLM-5.3-Flash', config: { enabled: false } }]);
 
   const result = m.confirmModelPlan({ builtin: BUILTIN, personal }, [selection('GLM-5.3-Flash', 'low')]);
 
   assert.equal(result.ok, false);
+});
+
+test('an account provider ZCode uses as written is confirmed on its own list only', () => {
+  // An off-peak plan is not swapped for anything at dispatch; its list holds
+  // GLM-5.3-Flash and no GLM-5.4.
+  const offpeak = 'account:bigmodel-offpeak-idle-plan';
+
+  const refused = m.confirmModelPlan({ builtin: BUILTIN, personal: null }, [selection('GLM-5.4', 'max', offpeak)]);
+
+  assert.equal(refused.ok, false);
+  assert.match(refused.problems[0], /GLM-5\.4 is not offered by this provider/);
+  assert.deepEqual(
+    m.confirmModelPlan({ builtin: BUILTIN, personal: null }, [selection('GLM-5.3-Flash', 'low', offpeak)]),
+    { ok: true, problems: [] },
+  );
 });
 
 test('without a catalog nothing is confirmed', () => {

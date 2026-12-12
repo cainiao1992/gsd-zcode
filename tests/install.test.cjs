@@ -459,6 +459,23 @@ test('the catalog confirms the default plan; doctor names what it stops acceptin
   }
 });
 
+test('a provider ZCode uses as written is confirmed on its own list, GLM-5.4 included or not', () => {
+  const { home, env } = fakeHome();
+  const root = tmp('gsd-zcode-literal-');
+  const agentsDir = path.join(root, 'agents');
+  try {
+    withCatalog(home);
+
+    const out = ok(['install', '--root', root, '--provider', 'account:zai-offpeak-idle-plan'], env);
+
+    assert.match(out.stdout, /GLM-5\.4 is not offered by this provider/);
+    assert.match(out.stdout, /No subagent model was pinned/);
+    assert.deepEqual(pinnedIn(agentsDir), {});
+  } finally {
+    for (const dir of [root, home]) fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a model the catalog refuses is not pinned', () => {
   const { home, env } = fakeHome();
   const root = tmp('gsd-zcode-refused-');

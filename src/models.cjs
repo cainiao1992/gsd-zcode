@@ -28,13 +28,13 @@ const TIER_PLAN = Object.freeze({
 const DEFAULT_TIER = 'standard';
 
 /**
- * The provider spelling every connected coding-plan account accepts: at
- * dispatch ZCode replaces an `account:<plan>` providerId with the one account
- * that is current, and checks only the model id against it.
+ * The default provider: a coding-plan spelling. At dispatch ZCode replaces
+ * such a providerId with the user's current coding plan and checks only the
+ * model id against it, so the four spellings name the same thing.
  */
 const CODING_PLAN_PROVIDER_ID = 'account:bigmodel-individual-coding-plan';
 
-const isAccountProvider = (providerId) => typeof providerId === 'string' && providerId.startsWith('account:');
+const CODING_PLAN = /^account:(?:zai|bigmodel)-(?:individual|team)-coding-plan$/;
 
 /**
  * The frontmatter selection of every named agent.
@@ -91,13 +91,13 @@ function matchesModelId(modelMatch, modelId) {
 }
 
 /**
- * Whether an exact (provider, model) rule is about this selection. An
- * `account:` spelling stands for whichever plan is connected, so a rule on
- * any account provider can apply to it.
+ * Whether an exact (provider, model) rule is about this selection. A
+ * coding-plan spelling stands for whichever coding plan is current, so a rule
+ * on any of them can apply; every other provider is used as written.
  */
 function namesSelection(rule, providerId, modelId) {
   if (rule?.modelId !== modelId || typeof rule.providerId !== 'string') return false;
-  return rule.providerId === providerId || (isAccountProvider(providerId) && isAccountProvider(rule.providerId));
+  return rule.providerId === providerId || (CODING_PLAN.test(providerId) && CODING_PLAN.test(rule.providerId));
 }
 
 const exactRules = (catalog) =>
