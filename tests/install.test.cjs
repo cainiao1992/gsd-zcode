@@ -350,6 +350,28 @@ test('install --plugin without a ZCode CLI keeps the stage and says how to finis
   }
 });
 
+test('doctor does not call the installed plugin stale over the way its path is spelled', () => {
+  const { home, env } = fakeHome();
+  const root = tmp('gsd-zcode-installpath-');
+  const cache = path.join(root, 'cli', 'plugins', 'cache', 'gsd-zcode-local', 'gsd-zcode', PKG.version);
+  const registry = path.join(root, 'cli', 'plugins', 'installed_plugins.json');
+  const record = (installPath) => JSON.stringify({ version: 1, plugins: [{ id: PLUGIN_ID, installPath }] });
+  try {
+    ok(['install', '--plugin', '--root', root], stubEnv(env, root));
+
+    // The host records the install in its own spelling of the path.
+    fs.writeFileSync(registry, record(path.resolve(cache)));
+    assert.doesNotMatch(ok(['doctor', '--root', root], env).stdout, /not this package's version/);
+
+    const older = path.join(path.dirname(cache), '0.0.9');
+    fs.mkdirSync(older);
+    fs.writeFileSync(registry, record(older));
+    assert.match(ok(['doctor', '--root', root], env).stdout, /not this package's version/);
+  } finally {
+    for (const dir of [root, home]) fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('install --plugin round-trips through the real ZCode CLI', {
   // Opt-in: slow, and it needs a ZCode install. The throwaway HOME keeps it off
   // the real one — the host files a plugin's enabled flag in ~/.zcode/cli/config.json.

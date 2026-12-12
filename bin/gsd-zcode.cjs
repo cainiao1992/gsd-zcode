@@ -64,6 +64,12 @@ const FAIL = `${C.red}✗${C.reset}`;
 
 const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
+/** Whether two paths name one directory, whatever their separators or letter case. */
+function sameDirectory(a, b) {
+  const fold = (candidate) => (process.platform === 'win32' ? path.resolve(candidate).toLowerCase() : path.resolve(candidate));
+  return fold(a) === fold(b);
+}
+
 // ── Argument parsing ────────────────────────────────────────────────────────
 
 /**
@@ -1213,7 +1219,7 @@ function inspectPlugin(root) {
   }
 
   const enabled = readPluginRegistry(root, 'installed_plugins.json')?.plugins?.find((entry) => entry.id === pluginId());
-  if (enabled && fs.existsSync(enabled.installPath) && !enabled.installPath.startsWith(cacheRoot)) {
+  if (enabled && fs.existsSync(enabled.installPath) && !sameDirectory(enabled.installPath, cacheRoot)) {
     lines.push(`${WARN} Plugin is installed at ${enabled.installPath}, not this package's version ${pkg.version}. Re-run install --plugin.`);
   }
   return { lines, failed };
