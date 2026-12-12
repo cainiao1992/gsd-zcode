@@ -249,6 +249,50 @@ test('the config file survives install and uninstall around the GSD hooks', () =
   }
 });
 
+test('an unreadable user config refuses the install before writing anything', () => {
+  const { home, env } = fakeHome();
+  const root = tmp('gsd-zcode-bad-config-');
+  const configPath = configOf(home);
+  try {
+    fs.mkdirSync(path.dirname(configPath), { recursive: true });
+    fs.writeFileSync(configPath, '{ not json');
+
+    const result = run(['install', '--root', root], env);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /is not valid JSON/);
+    assert.match(result.stderr, /Nothing was written/);
+
+    assert.equal(fs.existsSync(configPath), true, 'the unparseable config is never clobbered');
+    assert.equal(fs.readFileSync(configPath, 'utf8'), '{ not json');
+    assert.equal(fs.existsSync(path.join(root, 'commands')), false, 'no projection was written');
+    assert.equal(fs.existsSync(path.join(root, '.gsd-zcode-manifest.json')), false);
+    assert.equal(fs.existsSync(path.join(home, '.gsd', 'defaults.json')), false, 'machine defaults stay untouched');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('uninstall without a manifest still reverts defaults this package set', () => {
+  const { home, env } = fakeHome();
+  const root = tmp('gsd-zcode-no-manifest-');
+  try {
+    // An install that set the machine defaults and then failed before writing
+    // its manifest leaves exactly this state.
+    cli.writeRuntimeDefaults({ homedir: home, env });
+    assert.equal(fs.existsSync(path.join(home, '.gsd', 'defaults.json')), true);
+
+    const result = run(['uninstall', '--root', root], env);
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, /No manifest found/);
+    assert.equal(fs.existsSync(path.join(home, '.gsd', 'defaults.json')), false);
+    assert.equal(fs.existsSync(path.join(home, '.gsd', 'defaults-provenance.json')), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('doctor passes on a healthy install, and names a hook whose script went missing', () => {
   const { home, env } = fakeHome();
   try {

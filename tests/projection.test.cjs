@@ -173,9 +173,21 @@ test('the new-project workflow resolves the instruction file as zcode', () => {
   // never loads.
   assert.ok(workflow.includes('INSTRUCTION_FILE=$(gsd_run query project-instruction-file --runtime zcode)'));
   assert.ok(!workflow.includes('--runtime "$RUNTIME"'));
+  // The runtime enumeration now names ZCode, so a model reading the list does
+  // not conclude the project is Claude-shaped.
+  assert.ok(workflow.includes('`AGENTS.md` for codex/opencode/kilo/kimi/zcode'));
+  assert.doesNotMatch(workflow, /`AGENTS\.md` for codex\/opencode\/kilo\/kimi(?!\/zcode)/);
   for (const [rel, content] of byPath) {
     if (rel !== 'gsd-core/workflows/new-project.md') assert.ok(!content.includes('project-instruction-file --runtime zcode'), rel);
   }
+});
+
+test('shipped hook messages name the flat /gsd- commands ZCode registers', () => {
+  const artifacts = byPathOf(p.buildHookArtifacts({ coreRoot: CORE }));
+  const guard = artifacts.get('hooks/gsd-workflow-guard.js');
+  assert.match(guard, /\/gsd-fast/);
+  assert.match(guard, /\/gsd-quick/);
+  assert.doesNotMatch(guard, /\/gsd:/);
 });
 
 test('agents name the instruction file ZCode loads', () => {

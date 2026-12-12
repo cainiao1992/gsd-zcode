@@ -79,12 +79,16 @@ test('the projection matches the official --zcode installer file for file', () =
     .map((artifact) => [artifact.relativePath, artifact.content]));
   const strip = (content) => content.split('\n').filter((line) => !BOOTSTRAP_LINE.test(line)).join('\n');
   // The one content difference besides the bootstrap: the instruction file is
-  // AGENTS.md on ZCode (src/projection.cjs, "Instruction file"). A model plan
+  // AGENTS.md on ZCode (src/projection.cjs, "Instruction file"), and shipped
+  // hook messages name the flat /gsd- command this host registers. A model plan
   // is not part of this comparison — it is opt-in per host and pinned nowhere
   // in the official output.
   const asOurs = (rel, content) => {
     const pinned = p.pinInstructionFileRuntime({ relativePath: rel, content }).content;
-    return rel.startsWith('agents/') || p.INSTRUCTION_FILE_LABEL_PATHS.has(rel) ? p.retargetInstructionFile(pinned) : pinned;
+    const retargeted = rel.startsWith('agents/') || p.INSTRUCTION_FILE_LABEL_PATHS.has(rel)
+      ? p.retargetInstructionFile(pinned)
+      : pinned;
+    return rel.startsWith('hooks/') ? retargeted.replace(/\/gsd:/g, '/gsd-') : retargeted;
   };
 
   const identical = [];

@@ -16,6 +16,8 @@ Two integration modes:
 
 Both give you the same surface: **72 `/gsd-*` commands, 72 skills, 36 subagents, 13 hooks and the full engine**.
 
+**Languages:** English · [简体中文](#chinese)
+
 ## Quick start
 
 Requires Node 24+ (the version `@opengsd/gsd-core` itself requires) and Git — npm clones the repository to run it.
@@ -271,7 +273,8 @@ The registry entry is out of date in two more ways that no axis expresses: it de
 - **`scripts/` is the engine's runtime closure** (11 files), not the 25 the official installer copies wholesale. The 15 it adds are dev and CI scripts nothing in the engine references. One goes the other way: `release-notes/conventional-title.cjs` is required by `undo-commit-selection.cjs` and missing from the official install.
 - **A storage root other than `~/.zcode`** gets its engine pinned into the shim; the official installer has no answer there.
 - **Subagent models.** The official install pins none; every subagent inherits the session model. This package pins the plan above when ZCode's catalog confirms it, and nothing otherwise.
-- **The instruction file is `AGENTS.md`.** The official install has the same hole ZCode has always had with GSD: `/gsd-new-project` writes `.claude/CLAUDE.md`, which ZCode never loads. Here the new-project workflow, the 13 agents that name the file and the three `/gsd-profile-user` artifacts say `AGENTS.md`.
+- **The instruction file is `AGENTS.md`.** The official install has the same hole ZCode has always had with GSD: `/gsd-new-project` writes `.claude/CLAUDE.md`, which ZCode never loads. Here the new-project workflow (including its runtime enumeration), the 13 agents that name the file and the three `/gsd-profile-user` artifacts say `AGENTS.md`.
+- **Hook messages name the flat command.** The official install ships user-facing suggestions such as `/gsd:quick`; this package rewrites the slash-prefixed form to `/gsd-quick`, the command ZCode actually registers. Only the message text changes, not hook code.
 
 ## Known limitations
 
@@ -308,3 +311,102 @@ Tests never touch the real `~/.zcode` or `~/.gsd`: every run gets a throwaway HO
 ## License
 
 Apache-2.0
+
+---
+
+<a id="chinese"></a>
+
+## 中文说明
+
+**Languages:** [English](#gsd-for-zcode) · 简体中文
+
+`gsd-zcode` 是 [GSD](https://github.com/open-gsd/gsd-core) 的 **ZCode EoS 适配器**。它不 fork GSD：安装所需的命令、技能、子代理、hooks 和引擎全部从 `@opengsd/gsd-core` 读取，并调用该包自己的转换函数，顺序与官方 `--zcode` 安装器一致；parity 测试会逐文件对比两者输出。
+
+### 两种安装方式
+
+| | 传统模式（文件投影） | 插件模式 |
+|---|---|---|
+| 命令 | `gsd-zcode install` | `gsd-zcode install --plugin` |
+| 文件位置 | `~/.zcode/{commands,skills,agents,hooks,gsd-core}` | `~/.zcode/cli/plugins/cache/gsd-zcode-local/gsd-zcode/<version>` |
+| hooks 注册位置 | `~/.zcode/cli/config.json` | 插件内的 `hooks/hooks.json` |
+| 管理方式 | 本包 manifest + SHA-256 哈希保护 | ZCode 插件系统 |
+| 命令名 | 两种模式都是扁平的 `/gsd-*` | 同左 |
+
+两种模式都提供：72 个命令、72 个 skills、36 个子代理、13 条 hooks 和完整引擎。
+
+### 快速开始
+
+需要 Node 24+（`@opengsd/gsd-core` 的要求）和 Git。首次运行会下载约 200 MB 的引擎与依赖，之后走 npm 缓存。
+
+```bash
+# 传统模式
+npx --yes github:cainiao1992/gsd-zcode install
+
+# 插件模式（构建本地 marketplace，再通过 ZCode CLI 安装）
+npx --yes github:cainiao1992/gsd-zcode install --plugin
+
+# 检查 / 卸载
+npx --yes github:cainiao1992/gsd-zcode doctor
+npx --yes github:cainiao1992/gsd-zcode uninstall [--plugin]
+```
+
+也可以全局安装后用 `gsd-zcode ...`。安装完成后**新开一个 ZCode 任务**再执行 `/gsd-new-project` 或 `/gsd-help`；如果安装时 ZCode 已经打开，插件命令需要重启应用才会出现在 `/` 菜单。
+
+### 常用参数
+
+- `--root <dir>`：ZCode storage root，默认取 `ZCODE_STORAGE_DIR`，否则 `~/.zcode`。
+- `--stage <dir>`：插件模式的 marketplace 暂存目录。
+- `--provider <id>` / `--no-models`：见下方“子代理模型”。
+- `--force`：仅传统模式，覆盖上次安装后被手动修改的文件。
+- `ZCODE_CLI`：指定 ZCode CLI（二进制或 `.cjs`/`.js` 脚本）。
+
+注意：用户级 hooks 永远写入 `~/.zcode/cli/config.json`，ZCode 按 home 目录定位该文件，不跟随 `--root`。
+
+### 安装做了什么
+
+- 写入 72 个命令、72 个 skills、36 个子代理、hooks、运行时 scripts 和完整 `gsd-core` 引擎；
+- 合并 `~/.zcode/cli/config.json` 的 `hooks.events`，并把 `hooks.enabled` 设为 `true`（ZCode 默认不跑配置 hooks）；原值和原有配置都会保留/还原；
+- 设置 `~/.gsd/defaults.json` 的 `resolve_model_ids: "omit"` 和 `runtime: "zcode"`，避免子代理解析到 Claude 的 `opus`/`sonnet`，并用 provenance sidecar 记录归属；
+- 写入 `.gsd-zcode-manifest.json`，卸载时按清单和哈希精确删除；
+- 用户配置不可解析时，安装会在**写入任何文件之前**拒绝，不会破坏原文件。
+
+### 子代理模型
+
+ZCode 的 Agent 工具不支持按次传 `model`，模型只能来自子代理定义里的 `model`/`thoughtLevel`。安装时会按 GSD 的路由层生成模型计划：
+
+- 默认只 pin ZCode 模型目录能够确认的模型；
+- `--provider <id>` 允许在目录无法确认时按该 provider 强行 pin；
+- `--no-models` 不 pin，所有子代理继承会话模型。
+
+如果 pin 的 provider/model 在派发时无法解析，ZCode 会拒绝启动子代理（`Cannot start subagent`），不会静默回退。
+
+### 指令文件与 hooks
+
+- ZCode 只加载 `AGENTS.md`（用户级 `~/.zcode/AGENTS.md`，项目级最近的 `AGENTS.md`，直到 git root），不读 `CLAUDE.md`。投影会把 new-project 和 profile-user 相关文案改写到 `AGENTS.md`。
+- ZCode 的配置 hooks 是 **process** 型（进程）hook，只有 `hooks.enabled: true` 才会运行；ZCode 支持 7 个事件，本项目在 `SessionStart`、`PreToolUse`、`PostToolUse` 上注册 13 条。
+- **没有 statusline，因此没有上下文告警**：ZCode 的 TUI 自己显示上下文用量，没有 `statusLine` 接口；`gsd-context-monitor.js` 依赖 statusline 写的 bridge 文件，所以被有意跳过（`UNSUPPORTED_HOOKS`）。
+
+### 已知限制
+
+- **嵌套派发被压平**：gsd-core 的 `zcode` registry entry 仍是 `background: false`、无 hook 事件、深度/并发/隔离为 `undocumented`，engine 会 fail-closed 到内联、串行执行。
+- **`allowed-tools` 不生效**：ZCode 文档要求逗号分隔，而 GSD 的命令 frontmatter 是 YAML 列表，会被读成空列表（官方安装同样如此）。
+- **指令文件改写依赖上游措辞**：gsd-core 改动 new-project 文案时 parity 测试会失败，而不是静默写回 `CLAUDE.md`。
+- **插件路径是烘焙的**：不要手动移动插件缓存目录；装插件时请使用与构建时相同的包版本。
+- **真实会话需要手动验收**：测试覆盖投影、引擎、两种安装模式和真实 ZCode CLI 对插件的接受；hooks 是否触发、pin 的子代理是否按模型启动，需要在新任务里确认。
+
+### 开发
+
+```bash
+npm install
+npm run lint
+npm test
+```
+
+无构建步骤。测试全部使用临时 HOME，不会写入真实的 `~/.zcode` 或 `~/.gsd`。`npm test` 包含与官方 `--zcode` 安装器的逐文件 parity 对比；`GSD_ZCODE_REAL_CLI=1 npm test` 会额外跑一次真实 ZCode CLI 的插件回环。CI 在 push/PR 上跑 lint、测试和 `doctor`。
+
+### 相关链接
+
+- 仓库：https://github.com/cainiao1992/gsd-zcode
+- 发布：https://github.com/cainiao1992/gsd-zcode/releases
+- GSD 引擎：https://github.com/open-gsd/gsd-core
+- ZCode 文档：https://zcode.z.ai/en/docs

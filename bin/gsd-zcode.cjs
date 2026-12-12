@@ -761,7 +761,6 @@ function cmdInstall({ root, force, provider, models }) {
   const ctx = eos.initialize();
   const desc = descriptorOf(ctx);
   console.log(`${OK} Handshake: protocol v${desc.protocolVersion}, profile "${desc.profile}" (core: ${ctx.coreRoot})`);
-  reportRuntimeDefaults(writeRuntimeDefaults());
 
   const coreRoot = ctx.coreRoot;
   const pinned = resolveAgentModels({ coreRoot, provider, pinModels: models });
@@ -803,6 +802,19 @@ function cmdInstall({ root, force, provider, models }) {
     return 1;
   }
   for (const rel of conflicts) console.log(`${WARN} Clobbering user-modified file (--force): ${rel}`);
+
+  // Read the user config before writing anything: an unparseable file must
+  // stop the install here, not after the projection has landed. The shared
+  // defaults are set only past this refusal point too, so a refused install
+  // leaves the machine exactly as it found it.
+  try {
+    readConfig(userConfigPath());
+  } catch (err) {
+    console.error(`${FAIL} ${err.message}`);
+    console.error('    Refusing to install with an unreadable user config. Nothing was written.');
+    return 1;
+  }
+  reportRuntimeDefaults(writeRuntimeDefaults());
 
   // A process hook expands nothing, so its script path is the root's real one.
   const { hooks: gsdHooks, unregistered } = projection.buildHooksConfig({ coreRoot, hookRoot: posixPath(root) });
@@ -872,6 +884,9 @@ function cmdUninstall({ root }) {
   }
   if (!manifest || manifest.files.length === 0) {
     console.log(`${WARN} No manifest found — nothing to uninstall.`);
+    // Safe even here: the provenance sidecar gate means this only removes keys
+    // this package recorded setting, and only while no other surface needs them.
+    revertDefaultsIfLastSurface(root);
     return 0;
   }
   let removed = 0;
@@ -961,7 +976,6 @@ function cmdInstallPlugin({ root, stage: stageFlag, provider, models }) {
   const ctx = eos.initialize();
   const desc = descriptorOf(ctx);
   console.log(`${OK} Handshake: protocol v${desc.protocolVersion}, profile "${desc.profile}" (core: ${ctx.coreRoot})`);
-  reportRuntimeDefaults(writeRuntimeDefaults());
 
   const pinned = resolveAgentModels({ coreRoot: ctx.coreRoot, provider, pinModels: models });
   reportAgentModels(pinned);
@@ -1041,6 +1055,8 @@ function cmdInstallPlugin({ root, stage: stageFlag, provider, models }) {
   const { unregistered } = projection.buildHooksConfig({ coreRoot: ctx.coreRoot, hookRoot: plugin.PLUGIN_ROOT_VARIABLE });
   for (const item of unregistered) console.log(`${WARN} Hook not registered: ${item.file} — ${item.reason}`);
 
+  // The plugin install succeeded; only now touch shared machine state.
+  reportRuntimeDefaults(writeRuntimeDefaults());
   console.log(`${OK} Plugin installed (marketplace: ${plugin.MARKETPLACE_NAME}, version: ${pkg.version})`);
   console.log(`${OK} Done. Start a new ZCode task to pick up the commands.`);
   return 0;

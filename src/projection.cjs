@@ -732,11 +732,15 @@ function discoverHookScripts({ coreRoot }) {
 function transformHookScript(content, { relativePath, version }) {
   const isTopLevelJs = !relativePath.includes('/') && /\.c?js$/.test(relativePath);
   if (isTopLevelJs) {
-    return content
+    let out = content
       .replace(/'\.claude'/g, "'.zcode'")
       .replace(/\/\.claude\//g, '/.zcode/')
-      .replace(/\.claude\//g, '.zcode/')
-      .replace(/\{\{GSD_VERSION\}\}/g, version);
+      .replace(/\.claude\//g, '.zcode/');
+    // User-facing command suggestions inside hook messages ("use /gsd:quick")
+    // must name the flat command this install actually registers. Only the
+    // slash-prefixed form is rewritten; hook code itself is untouched.
+    out = out.replace(/\/gsd:/g, '/gsd-');
+    return out.replace(/\{\{GSD_VERSION\}\}/g, version);
   }
   if (relativePath.endsWith('.sh')) return content.replace(/\{\{GSD_VERSION\}\}/g, version);
   return content;
@@ -940,12 +944,21 @@ const DERIVED_RUNTIME_ARG = 'project-instruction-file --runtime "$RUNTIME"';
 const ZCODE_RUNTIME_ARG = `project-instruction-file --runtime ${RUNTIME}`;
 
 /**
- * Resolve the instruction file as this runtime's in the new-project workflow.
- * Content only, and only while gsd-core's literal is still where it was.
+ * Resolve the instruction file as this runtime's in the new-project workflow,
+ * and name ZCode in its runtime enumeration.
+ *
+ * Content only, and only while gsd-core's literal is still where it was. The
+ * enumeration is cosmetic next to the pinned query — `getProjectInstructionFile`
+ * already answers `AGENTS.md` for ZCode — but a model reading the list would
+ * otherwise see only the other AGENTS.md runtimes and infer a Claude-shaped
+ * install.
  */
 function pinInstructionFileRuntime(artifact) {
-  if (artifact.relativePath !== NEW_PROJECT_WORKFLOW_PATH || !artifact.content.includes(DERIVED_RUNTIME_ARG)) return artifact;
-  return { ...artifact, content: artifact.content.split(DERIVED_RUNTIME_ARG).join(ZCODE_RUNTIME_ARG) };
+  if (artifact.relativePath !== NEW_PROJECT_WORKFLOW_PATH) return artifact;
+  let content = artifact.content;
+  if (content.includes(DERIVED_RUNTIME_ARG)) content = content.split(DERIVED_RUNTIME_ARG).join(ZCODE_RUNTIME_ARG);
+  content = content.replace(/`AGENTS\.md` for codex\/opencode\/kilo\/kimi/g, '`AGENTS.md` for codex/opencode/kilo/kimi/zcode');
+  return content === artifact.content ? artifact : { ...artifact, content };
 }
 
 /**
