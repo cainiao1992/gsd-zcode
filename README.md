@@ -43,7 +43,7 @@ gsd-zcode install
 
 Either form takes a revision after `#` — a tag, a branch or a commit. `npx github:cainiao1992/gsd-zcode#main doctor` runs the tip of `main`; without one you get the default branch.
 
-Then **start a new ZCode task** — commands and hooks are picked up when a task starts — and run `/gsd-new-project` or `/gsd-help`.
+Then **start a new ZCode task** and run `/gsd-new-project` or `/gsd-help`. Hooks load with the task. The slash menu is read when a workspace opens and is not re-read for a plugin installed while the app was running: if ZCode was open during the install, restart it.
 
 Below, `gsd-zcode` stands for `npx github:cainiao1992/gsd-zcode`; from a checkout, for `node bin/gsd-zcode.cjs`.
 
@@ -153,19 +153,21 @@ To change the split, edit `TIER_PLAN` in `src/models.cjs` and reinstall.
 
 **Nothing is pinned that ZCode has not confirmed.** ZCode checks a pinned selection only when the subagent is dispatched, and then refuses to start it (`Cannot start subagent … [reason=model-not-found]`). A definition that names a model without a reasoning level fails the same way. So the install reads the catalog the desktop app keeps under `~/.zcode/v2/` — `runtime/provider/**/zcode-builtin.json` and your `provider_config.json` overlay — and pins the plan only when both models and their levels are offered and enabled there. It cannot see whether you are signed in: that lives in the credential store, which it never reads.
 
-The provider id is the one of your default model when the overlay names it, else `account:bigmodel-individual-coding-plan`. Any `account:<plan>` spelling works for every signed-in coding-plan account: at dispatch ZCode swaps it for the account that is current and checks only the model id.
+The provider id is `--provider` when given, else the one of your default model when the overlay names it, else `account:bigmodel-individual-coding-plan`. That last one is a coding-plan spelling: at dispatch ZCode replaces any of the four with the coding plan you are on and checks only the model id.
 
 | Option | Meaning |
 |---|---|
-| `--provider <id>` | Pin under this provider id — for an API-key setup (`bigmodel-api`), or when no catalog can be found. A catalog that contradicts the selection still wins: nothing is pinned then either. |
+| `--provider <id>` | Pin under this provider id — an API-key setup (`bigmodel-api`), or any id when no catalog can be found. Its models are confirmed on that provider's own list, and a catalog that contradicts the selection still wins: nothing is pinned then either. |
 | `--no-models` | Leave every subagent on the session model. |
 
 `doctor` reads the pinned lines back and re-checks them against the catalog as it is now. A selection ZCode has stopped offering — you disabled a model in its settings — is a failure, because every dispatch of that subagent would fail.
 
-Two things to know:
+Four things to know:
 
 - **A per-subagent override wins.** Settings → Subagents stores a plugin agent's model in `~/.zcode/v2/agents-state.json`, above what its definition says. For a traditional install the same screen edits the agent file itself, which the manifest then sees as modified: the next install needs `--force`.
 - **This needs the desktop app.** A standalone ZCode CLI session is given no account state, so an `account:` selection cannot resolve there.
+- **The settings page shows *Inherit default*.** Settings → Subagents lists a model only where you have set an override; it does not read an agent's definition. A pinned plugin subagent shows *Inherit default* there all the same — `doctor` reads the definitions back.
+- **A pinned subagent runs on the coding plan, whatever the session runs on.** The swap lands on your current coding plan, so a session on another provider — the start plan, an API key — still sends its subagents there. While that plan is out of quota every dispatch fails with the plan's quota error, although the session itself keeps working. `--provider <id>` pins another plan, which suits one that is always available and always offers both models. A plan that is only available at times is reached through `--no-models`, which makes every subagent follow the session; run `install` again without it to get the tiers back.
 
 ## The project instruction file
 
