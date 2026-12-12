@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "config": {
+    "providerConfigRules": {
+      "providerRules": [
+        {
+          "providerId": "account:bigmodel-individual-coding-plan",
+          "config": { "builtinModelIds": ["GLM-5.4", "GLM-5.3-Flash"] }
+        }
+      ]
+    },
+    "modelConfigRules": {
+      "modelRules": [
+        { "modelMatch": ".*", "config": { "enabled": true } },
+        { "modelMatch": "(?:.*/)?glm[^/]*", "config": { "optionSpecs": { "reasoningLevel": { "values": ["low", "high", "max"] } } } }
+      ]
+    }
+  }
+}

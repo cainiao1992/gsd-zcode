@@ -1,0 +1,37 @@
+{
+  "name": "gsd-zcode",
+  "version": "0.1.0",
+  "description": "Embeds GSD in ZCode (Z.ai) through the GSD Host-Integration Interface.",
+  "license": "Apache-2.0",
+  "author": "cainiao1992",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cainiao1992/gsd-zcode.git"
+  },
+  "bin": {
+    "gsd-zcode": "bin/gsd-zcode.cjs"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "scripts": {
+    "lint": "node --check bin/gsd-zcode.cjs && node --check src/eos.cjs && node --check src/projection.cjs && node --check src/models.cjs && node --check src/plugin.cjs",
+    "test": "node --test",
+    "prepack": "npm run lint && npm test"
+  },
+  "dependencies": {
+    "@opengsd/gsd-core": "1.24.0"
+  },
+  "engines": {
+    "node": ">=24.0.0",
+    "gsd": "1.24.0"
+  },
+  "keywords": [
+    "gsd",
+    "zcode",
+    "zai",
+    "host-integration",
+    "eos"
+  ]
+}

@@ -1,0 +1,21 @@
+node_modules/
+*.log
+*.tgz
+.DS_Store
+tmp/
+
+# Local secrets never belong in a commit.
+.env
+.env.*
+!.env.example
+
+# GSD engine runtime state (dispatch-isolation sentinel, etc.) — created when the
+# CLI runs inside this repo, never part of the package.
+.gsd/
+
+# A plugin stage generated with --stage pointing inside the repo.
+gsd-zcode-plugin/
+
+# Plan-mode state ZCode writes for this repo's own sessions. Only that subdir:
+# <repo>/.zcode/ is also where a project's shared ZCode config lives.
+.zcode/plans/
