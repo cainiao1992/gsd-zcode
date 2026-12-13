@@ -20,9 +20,12 @@ const { execFileSync, spawnSync } = require('node:child_process');
 const BIN = path.join(__dirname, '..', 'bin', 'gsd-zcode.cjs');
 const STUB = path.join(__dirname, 'fixtures', 'stub-zcode.cjs');
 const cli = require('../bin/gsd-zcode.cjs');
+const eos = require('../src/eos.cjs');
 const models = require('../src/models.cjs');
+const projection = require('../src/projection.cjs');
 const PKG = require('../package.json');
-const CORE_VERSION = require('../node_modules/@opengsd/gsd-core/package.json').version;
+const CORE = eos.resolveCoreRoot();
+const CORE_VERSION = projection.readPackageVersion({ coreRoot: CORE });
 const PLUGIN_ID = 'gsd-zcode@gsd-zcode-local';
 const STAGE_NAME = 'gsd-zcode-plugin';
 
@@ -30,6 +33,10 @@ const posix = (dir) => path.resolve(dir).split(path.sep).join('/');
 const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const tmp = (prefix) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+
+/** Command sources the projection ships; skills are one per command. */
+const SHIPPED_COMMANDS = fs.readdirSync(path.join(CORE, 'commands', 'gsd'))
+  .filter((name) => name.endsWith('.md') && !name.endsWith('.compact.md')).length;
 
 /** A throwaway HOME plus a clean CLI environment, so neither `os.homedir()` nor an inherited override reaches anything real. */
 const fakeHome = (extra = {}) => {
@@ -71,9 +78,17 @@ const hookScripts = (config) => Object.values(config.hooks.events)
 const identityOf = (engineEntry) => execFileSync(process.execPath, [engineEntry, 'runtime-identity', '--raw'], { encoding: 'utf8' });
 
 const PROVIDER = 'account:bigmodel-individual-coding-plan';
-/** The routing tiers of the 36 shipped agents (src/models.cjs): 9 heavy, 13 standard, 14 light. */
-const PINNED = { 'GLM-5.4 max': 9, 'GLM-5.3-Flash max': 13, 'GLM-5.3-Flash low': 14 };
-const PINNED_LINE = 'Subagent models: 9 on GLM-5.4 (max), 27 on GLM-5.3-Flash (13 max, 14 low)';
+// The plan every install derives from gsd-core's own AGENT_DEFAULT_TIERS, so a
+// new or removed agent never needs a test edit — only a divergence fails.
+const PLAN = models.buildAgentModelPlan({
+  agentNames: projection.agentIds(CORE),
+  tiers: projection.loadEngine(CORE).modelCatalog.AGENT_DEFAULT_TIERS,
+  providerId: PROVIDER,
+});
+/** PLAN flattened to the `<modelId> <level>` counts `pinnedIn` yields. */
+const PINNED = Object.fromEntries(Object.entries(models.countModelPlan(PLAN))
+  .flatMap(([modelId, levels]) => Object.entries(levels).map(([level, count]) => [`${modelId} ${level}`, count])));
+const PINNED_LINE = `Subagent models: ${cli.describeModelPlan(PLAN)}`;
 
 /** What the agents in a directory are pinned to: `{ '<model> <level>': count }`. */
 const pinnedIn = (agentDir) => fs.readdirSync(agentDir)
@@ -238,7 +253,10 @@ test('the config file survives install and uninstall around the GSD hooks', () =
     const installed = readJson(configPath);
     assert.equal(installed.model, 'x');
     assert.equal(installed.hooks.enabled, true);
-    assert.deepEqual(installed.hooks.events.Stop, userConfig.hooks.events.Stop);
+    // The user's own Stop hook survives whatever GSD adds to that event; the
+    // exact restore below proves no GSD entry lingers after uninstall.
+    assert.ok(installed.hooks.events.Stop.some((group) =>
+      (group.hooks ?? []).some((hook) => hook.command === 'echo user')));
     assert.ok(hookScripts(installed).some((script) => script === `${posix(root)}/hooks/gsd-prompt-guard.js`));
 
     ok(['uninstall', '--root', root], env);
@@ -433,12 +451,13 @@ test('install --plugin round-trips through the real ZCode CLI', {
   });
   try {
     ok(['install', '--plugin', '--root', root, '--provider', PROVIDER], cliEnv);
-    assert.match(zcode(['plugins', 'list']), /gsd-zcode@gsd-zcode-local \[enabled\][\s\S]*?skills: 72, commands: \d+, hooks: \d+/);
+    assert.match(zcode(['plugins', 'list']), new RegExp(
+      `gsd-zcode@gsd-zcode-local \\[enabled\\][\\s\\S]*?skills: ${SHIPPED_COMMANDS}, commands: \\d+, hooks: \\d+`));
     const listing = zcode(['commands', 'list']);
     // The fresh storage also carries ZCode's bundled plugins, so count only ours —
     // `plugins list` summarises the command count oddly; this registry is the oracle.
     const ours = [...listing.matchAll(/^- (\/gsd-[a-z0-9-]+)[^\n]*\n[^\n]*\n[^\n]*user\/plugin: ([^\n]+)/gm)];
-    assert.equal(ours.length, 72);
+    assert.equal(ours.length, SHIPPED_COMMANDS);
     assert.ok(ours.every(([, , location]) => location.includes(`${path.join('cache', 'gsd-zcode-local', 'gsd-zcode')}`)));
     assert.match(zcode(['skills', 'list']), /gsd-zcode:gsd-plan-phase/);
     assert.match(fs.readFileSync(configOf(home), 'utf8'), /gsd-zcode@gsd-zcode-local": true/);
@@ -467,8 +486,10 @@ test('a named provider pins every subagent by GSD routing tier', () => {
     assert.ok(out.stdout.includes(`${PINNED_LINE} on ${PROVIDER}`), out.stdout);
     assert.deepEqual(pinnedIn(agentsDir), PINNED);
     const frontmatter = (agent) => fs.readFileSync(path.join(agentsDir, agent), 'utf8').split('\n---')[0];
-    assert.match(frontmatter('gsd-planner.md'), /\nmodel: account:bigmodel-individual-coding-plan\/GLM-5\.4\nthoughtLevel: max$/);
-    assert.match(frontmatter('gsd-plan-checker.md'), /\nmodel: [^\n]*GLM-5\.3-Flash\nthoughtLevel: low$/);
+    const pinnedTo = (agent) => new RegExp(
+      `\\nmodel: ${escapeRe(PLAN[agent].model)}\\nthoughtLevel: ${PLAN[agent].thoughtLevel}$`);
+    assert.match(frontmatter('gsd-planner.md'), pinnedTo('gsd-planner'));
+    assert.match(frontmatter('gsd-plan-checker.md'), pinnedTo('gsd-plan-checker'));
 
     // The same plan reinstalls to the same bytes, so the manifest stays quiet.
     const before = fs.readFileSync(path.join(agentsDir, 'gsd-executor.md'), 'utf8');
@@ -477,7 +498,8 @@ test('a named provider pins every subagent by GSD routing tier', () => {
 
     withCatalog(home);
     const doctor = ok(['doctor', '--root', root], env);
-    assert.match(doctor.stdout, /36 pinned — 9 on GLM-5\.4 \(max\), 27 on GLM-5\.3-Flash \(13 max, 14 low\), all accepted by ZCode/);
+    const pinnedLine = `${Object.keys(PLAN).length} pinned — ${cli.describeModelPlan(PLAN)}, all accepted by ZCode`;
+    assert.ok(doctor.stdout.includes(pinnedLine), doctor.stdout);
 
     ok(['uninstall', '--root', root], env);
     assert.deepEqual(fs.readdirSync(root), []);

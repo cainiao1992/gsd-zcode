@@ -14,7 +14,7 @@ Two integration modes:
 | Hooks are registered in | `~/.zcode/cli/config.json` | the plugin's `hooks/hooks.json` |
 | Managed by | this package (manifest, hash-protected) | ZCode's plugin system |
 
-Both give you the same surface: **72 `/gsd-*` commands, 72 skills, 36 subagents, 13 hooks and the full engine**.
+Both give you the same surface: **73 `/gsd-*` commands, 73 skills, 36 subagents, 15 hooks and the full engine**.
 
 **Languages:** English · [简体中文](#chinese)
 
@@ -75,8 +75,8 @@ Without `--root`, hooks and other user-level settings always go to `~/.zcode/cli
 
 ```
 ~/.zcode/
-├── commands/gsd-<name>.md          # 72 commands → /gsd-<name>
-├── skills/gsd-<name>/SKILL.md      # 72 skills, derived from the command sources
+├── commands/gsd-<name>.md          # 73 commands → /gsd-<name>
+├── skills/gsd-<name>/SKILL.md      # 73 skills, derived from the command sources
 ├── agents/gsd-<name>.md            # 36 subagents
 ├── hooks/                          # hook scripts + lib/ + package.json
 ├── scripts/                        # the package-root scripts the engine requires at runtime
@@ -124,11 +124,11 @@ Two things are specific to ZCode here:
 
 | | Count | Notes |
 |---|---|---|
-| Commands | 72 | `/gsd-<name>`, not namespaced in either mode |
-| Skills | 72 | From the command sources; `gsd-zcode:gsd-<name>` with the bare name as alias in plugin mode |
+| Commands | 73 | `/gsd-<name>`, not namespaced in either mode |
+| Skills | 73 | From the command sources; `gsd-zcode:gsd-<name>` with the bare name as alias in plugin mode |
 | Subagents | 36 | The full definitions, each pinned to a model when ZCode's catalog confirms it; the 29 `.compact.md` variants are skipped (see below) |
-| Hooks | 13 | See the table below |
-| Engine | 833 files | `gsd-core/`, verbatim code, with `VERSION` and `.gsd-runtime` = `zcode` |
+| Hooks | 15 | See the table below |
+| Engine | 839 files | `gsd-core/`, verbatim code, with `VERSION` and `.gsd-runtime` = `zcode` |
 
 Subagents are registered by their frontmatter `name`. A `.compact.md` variant shares its full agent's name, and ZCode drops the bare name when two definitions share it — which breaks every `subagent_type="gsd-<name>"` dispatch. The official `--zcode` installer ships them; this package does not.
 
@@ -187,11 +187,12 @@ One inaccuracy is inherited: under a storage root other than `~/.zcode`, gsd-cor
 
 ## Hooks
 
-ZCode fires seven events (["SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "Stop"](https://zcode.z.ai/en/docs/hooks)); GSD's hook tables use three of them. All 13 are registered in both modes:
+ZCode fires seven events (["SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "Stop"](https://zcode.z.ai/en/docs/hooks)); GSD's hook tables use four of them (SessionStart, PreToolUse, PostToolUse, Stop). All 15 are registered in both modes:
 
 | Event | Matcher | Script | Timeout |
 |---|---|---|---|
 | SessionStart | — | `gsd-path-export.js` | 5 s |
+| SessionStart | `clear` | `gsd-resume-hook.js` | 30 s |
 | SessionStart | — | `gsd-session-state.sh` | — |
 | PreToolUse | `Write\|Edit` | `gsd-prompt-guard.js` | 120 s |
 | PreToolUse | `Write\|Edit` | `gsd-read-guard.js` | 5 s |
@@ -204,6 +205,7 @@ ZCode fires seven events (["SessionStart", "UserPromptSubmit", "PreToolUse", "Pe
 | PostToolUse | `Read` | `gsd-read-injection-scanner.js` | 5 s |
 | PostToolUse | `Bash` | `gsd-graphify-update.sh` | 5 s |
 | PostToolUse | `Write\|Edit` | `gsd-phase-boundary.sh` | 5 s |
+| Stop | — | `gsd-pause-hook.js` | 10 s |
 
 Every entry is a **`process`** hook — ["starts the command with its arguments directly, without a shell"](https://zcode.z.ai/en/docs/hooks) — with its runner resolved at install time: the node that ran the installer, and the Git Bash the engine's Git-Bash policy finds. ZCode hands a `command` hook to the system shell, which on Windows is not a POSIX one, and GSD's own hook command is a POSIX wrapper that resolves node at fire time. A GUI-launched ZCode need not have node on `PATH` at all.
 
@@ -253,7 +255,7 @@ The first block of each workflow keeps the engine's own shim untouched. Under `~
 
 The axes above are what ZCode can do. What the engine applies comes from its own registry entry for `zcode`, which gsd-core ships and this package cannot change — and which lags the host:
 
-| | Declared here | Applied by gsd-core 1.24.0 |
+| | Declared here | Applied by gsd-core 1.25.0 |
 |---|---|---|
 | Background subagents | on | **off** |
 | Waves | inline (depth 0) | inline (depth 0) |
@@ -266,10 +268,10 @@ The registry entry is out of date in two more ways that no axis expresses: it de
 
 `tests/parity.test.cjs` runs gsd-core's installer into a throwaway home and compares, file for file. Everything it ships is reproduced byte for byte except:
 
-- **Hooks.** The official installer registers none — the engine's `zcode` descriptor declares no hook events for the runtime. This package registers 13.
+- **Hooks.** The official installer registers none — the engine's `zcode` descriptor declares no hook events for the runtime. This package registers 15.
 - **The bootstrap line** above, in later shell blocks.
 - **29 `.compact.md` agents** are not registered.
-- **Skills are flat.** The official default profile nests each of the six `gsd-ns-*` router skills' sub-skills beneath it and rewrites the router body. This package installs all 72 as top-level skills, the way every other GSD EoS adapter does.
+- **Skills are flat.** The official default profile nests each of the six `gsd-ns-*` router skills' sub-skills beneath it and rewrites the router body. This package installs all 73 as top-level skills, the way every other GSD EoS adapter does.
 - **`scripts/` is the engine's runtime closure** (11 files), not the 25 the official installer copies wholesale. The 15 it adds are dev and CI scripts nothing in the engine references. One goes the other way: `release-notes/conventional-title.cjs` is required by `undo-commit-selection.cjs` and missing from the official install.
 - **A storage root other than `~/.zcode`** gets its engine pinned into the shim; the official installer has no answer there.
 - **Subagent models.** The official install pins none; every subagent inherits the session model. This package pins the plan above when ZCode's catalog confirms it, and nothing otherwise.
@@ -332,7 +334,7 @@ Apache-2.0
 | 管理方式 | 本包 manifest + SHA-256 哈希保护 | ZCode 插件系统 |
 | 命令名 | 两种模式都是扁平的 `/gsd-*` | 同左 |
 
-两种模式都提供：72 个命令、72 个 skills、36 个子代理、13 条 hooks 和完整引擎。
+两种模式都提供：73 个命令、73 个 skills、36 个子代理、15 条 hooks 和完整引擎。
 
 ### 快速开始
 
@@ -364,7 +366,7 @@ npx --yes github:cainiao1992/gsd-zcode uninstall [--plugin]
 
 ### 安装做了什么
 
-- 写入 72 个命令、72 个 skills、36 个子代理、hooks、运行时 scripts 和完整 `gsd-core` 引擎；
+- 写入 73 个命令、73 个 skills、36 个子代理、hooks、运行时 scripts 和完整 `gsd-core` 引擎；
 - 合并 `~/.zcode/cli/config.json` 的 `hooks.events`，并把 `hooks.enabled` 设为 `true`（ZCode 默认不跑配置 hooks）；原值和原有配置都会保留/还原；
 - 设置 `~/.gsd/defaults.json` 的 `resolve_model_ids: "omit"` 和 `runtime: "zcode"`，避免子代理解析到 Claude 的 `opus`/`sonnet`，并用 provenance sidecar 记录归属；
 - 写入 `.gsd-zcode-manifest.json`，卸载时按清单和哈希精确删除；
@@ -383,7 +385,7 @@ ZCode 的 Agent 工具不支持按次传 `model`，模型只能来自子代理�
 ### 指令文件与 hooks
 
 - ZCode 只加载 `AGENTS.md`（用户级 `~/.zcode/AGENTS.md`，项目级最近的 `AGENTS.md`，直到 git root），不读 `CLAUDE.md`。投影会把 new-project 和 profile-user 相关文案改写到 `AGENTS.md`。
-- ZCode 的配置 hooks 是 **process** 型（进程）hook，只有 `hooks.enabled: true` 才会运行；ZCode 支持 7 个事件，本项目在 `SessionStart`、`PreToolUse`、`PostToolUse` 上注册 13 条。
+- ZCode 的配置 hooks 是 **process** 型（进程）hook，只有 `hooks.enabled: true` 才会运行；ZCode 支持 7 个事件，本项目在 `SessionStart`、`PreToolUse`、`PostToolUse`、`Stop` 上注册 15 条。
 - **没有 statusline，因此没有上下文告警**：ZCode 的 TUI 自己显示上下文用量，没有 `statusLine` 接口；`gsd-context-monitor.js` 依赖 statusline 写的 bridge 文件，所以被有意跳过（`UNSUPPORTED_HOOKS`）。
 
 ### 已知限制

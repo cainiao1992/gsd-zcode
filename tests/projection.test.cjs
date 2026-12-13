@@ -243,11 +243,18 @@ test('buildProjectionArtifacts produces the full ZCode surface', () => {
   const byPath = byPathOf(artifacts);
   const count = (prefix) => artifacts.filter((a) => a.relativePath.startsWith(prefix)).length;
 
-  assert.equal(count('commands/'), 72);
-  assert.equal(count('skills/'), 72);
-  // ZCode registers a plugin subagent by frontmatter name and drops the bare
-  // name when two definitions share it, so the `.compact.md` variants stay out.
-  assert.equal(count('agents/'), 36);
+  // One command and one skill per command source, one agent per roster entry —
+  // counted from the sources so an upstream add/remove needs no edit here.
+  const commandSources = fs.readdirSync(path.join(CORE, 'commands', 'gsd'))
+    .filter((name) => name.endsWith('.md') && !name.endsWith('.compact.md')).length;
+  assert.equal(count('commands/'), commandSources);
+  assert.equal(count('skills/'), commandSources);
+  // Every `gsd-*.md` agent except the `.compact.md` variants ships: ZCode
+  // registers a subagent by frontmatter name and drops the bare name when two
+  // definitions share it. Counted from the source, independent of the helper.
+  const agentSources = fs.readdirSync(path.join(CORE, 'agents'))
+    .filter((name) => name.startsWith('gsd-') && name.endsWith('.md') && !name.endsWith('.compact.md')).length;
+  assert.equal(count('agents/'), agentSources);
   assert.equal(artifacts.filter((a) => a.relativePath.startsWith('agents/') && a.relativePath.endsWith('.compact.md')).length, 0);
   assert.ok(count('gsd-core/') > 800, `engine files: ${count('gsd-core/')}`);
 
@@ -370,7 +377,13 @@ test('buildHooksConfig registers engine hook rows as process hooks ZCode runs wi
     coreRoot: CORE, hookRoot, platform: 'linux', env: {}, execPath: '/usr/local/bin/node',
   });
 
-  assert.deepEqual(Object.keys(hooks).sort(), ['PostToolUse', 'PreToolUse', 'SessionStart']);
+  // Every registered event is one ZCode fires; the engine table may add events
+  // (e.g. the 1.25.0 Stop pause hook), but the core three must always be present.
+  const events = Object.keys(hooks);
+  assert.ok(events.every((event) => p.ZCODE_HOOK_EVENTS.includes(event)), `unexpected events: ${events}`);
+  for (const core of ['SessionStart', 'PreToolUse', 'PostToolUse']) {
+    assert.ok(events.includes(core), `core event ${core} missing`);
+  }
   assert.deepEqual(unregistered, []);
   const entries = hookEntries(hooks);
   assert.ok(entries.length > 10, `registered hooks: ${entries.length}`);

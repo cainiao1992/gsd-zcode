@@ -7,11 +7,13 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
 const eos = require('../src/eos.cjs');
 const plugin = require('../src/plugin.cjs');
+const p = require('../src/projection.cjs');
 
 const CORE = eos.resolveCoreRoot();
 const HOMEDIR = os.homedir();
@@ -63,9 +65,15 @@ test('plugin content is baked to the cache path, which ZCode expands nowhere but
   const byPath = byPathOf(artifacts);
   const count = (prefix) => artifacts.filter((a) => a.relativePath.startsWith(prefix)).length;
 
-  assert.equal(count('commands/'), 72);
-  assert.equal(count('skills/'), 72);
-  assert.equal(count('agents/'), 36);
+  // One command and one skill per command source, one agent per roster entry —
+  // counted from the sources so an upstream add/remove needs no edit here.
+  const commandSources = fs.readdirSync(path.join(CORE, 'commands', 'gsd'))
+    .filter((name) => name.endsWith('.md') && !name.endsWith('.compact.md')).length;
+  assert.equal(count('commands/'), commandSources);
+  assert.equal(count('skills/'), commandSources);
+  const agentSources = fs.readdirSync(path.join(CORE, 'agents'))
+    .filter((name) => name.startsWith('gsd-') && name.endsWith('.md') && !name.endsWith('.compact.md')).length;
+  assert.equal(count('agents/'), agentSources);
   assert.ok(count('gsd-core/') > 800);
   assert.ok(byPath.has('hooks/hooks.json'));
   assert.equal(byPath.get('gsd-core/.gsd-runtime'), 'zcode\n');
@@ -104,8 +112,13 @@ test('hooks.json registers the same process hooks, based at the plugin root', ()
 
   assert.equal(art.relativePath, 'hooks/hooks.json');
   const { hooks } = JSON.parse(art.content);
-  // The events ZCode fires ∩ the engine's hook tables.
-  assert.deepEqual(Object.keys(hooks).sort(), ['PostToolUse', 'PreToolUse', 'SessionStart']);
+  // Every registered event is one ZCode fires; the engine table may add events
+  // (e.g. the 1.25.0 Stop pause hook), but the core three must always be present.
+  const events = Object.keys(hooks);
+  assert.ok(events.every((event) => p.ZCODE_HOOK_EVENTS.includes(event)), `unexpected events: ${events}`);
+  for (const core of ['SessionStart', 'PreToolUse', 'PostToolUse']) {
+    assert.ok(events.includes(core), `core event ${core} missing`);
+  }
   const entries = hookEntries(hooks);
   assert.ok(entries.some((h) => h.args[0].endsWith('/hooks/gsd-prompt-guard.js')));
   assert.ok(entries.some((h) => h.args[0].endsWith('/hooks/gsd-path-export.js')), 'SessionStart hooks travel too');
