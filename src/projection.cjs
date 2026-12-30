@@ -100,7 +100,7 @@ function assertEngineSupportsZcode(coreRoot) {
 
 /**
  * Compute the path prefix that replaces `~/.claude/`-style references in every
- * emitted body, through the engine's own `_computePathPrefix` (single owner).
+ * emitted body, through the engine's own `computePathPrefix` (single owner).
  *
  * Global semantics only: this EoS always installs into the ZCode storage root
  * (`~/.zcode`, `ZCODE_STORAGE_DIR`, `--root`) or a plugin cache under it, never
@@ -110,7 +110,9 @@ function assertEngineSupportsZcode(coreRoot) {
  */
 function computePathPrefix({ coreRoot, root, platform = process.platform, homedir = os.homedir }) {
   const { conversion } = loadEngine(coreRoot);
-  return conversion._computePathPrefix({
+  // 1.26.0 promoted computePathPrefix to a public export (ADR-4909) and dropped the old name.
+  const compute = conversion.computePathPrefix || conversion._computePathPrefix;
+  return compute({
     isGlobal: true,
     isOpencode: false,
     isWindowsHost: platform === 'win32',
